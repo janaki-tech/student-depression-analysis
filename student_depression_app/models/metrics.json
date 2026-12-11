@@ -1,0 +1,71 @@
+{
+  "classes": [
+    "No",
+    "Yes"
+  ],
+  "n_train": 3348,
+  "n_test": 1116,
+  "report": {
+    "No": {
+      "precision": 0.991304347826087,
+      "recall": 0.9767441860465116,
+      "f1-score": 0.9839704069050554,
+      "support": 817.0
+    },
+    "Yes": {
+      "precision": 0.9389067524115756,
+      "recall": 0.9765886287625418,
+      "f1-score": 0.9573770491803278,
+      "support": 299.0
+    },
+    "accuracy": 0.9767025089605734,
+    "macro avg": {
+      "precision": 0.9651055501188313,
+      "recall": 0.9766664074045267,
+      "f1-score": 0.9706737280426916,
+      "support": 1116.0
+    },
+    "weighted avg": {
+      "precision": 0.9772659239650305,
+      "recall": 0.9767025089605734,
+      "f1-score": 0.9768454840021041,
+      "support": 1116.0
+    }
+  },
+  "confusion_matrix": [
+    [
+      798,
+      19
+    ],
+    [
+      7,
+      292
+    ]
+  ],
+  "roc_auc": 0.9963075613120848,
+  "coefficients": {
+    "Age": -0.08862918809398564,
+    "Current_semester": 0.34359081084717424,
+    "CGPA": -0.8014160465161925,
+    "Cost_without_study": -0.29349454156273513,
+    "Gender_Male": -0.1354934940595034,
+    "Family_background_Middle class": 0.23276242638788636,
+    "Family_background_Rich class": -1.4294697892067412,
+    "Relationship_status_In a Relationship": -1.869589888499703,
+    "Relationship_status_Single": 3.469646749945811,
+    "Marital_status_Separated": 0.7206330372841582,
+    "Marital_status_Unmarried": 2.844875744276782,
+    "Living_style_Family": -0.03876448799617655,
+    "friend_circle_Yes": -1.734115469146444,
+    "Health_condition_Critical": 8.671549800734212,
+    "Health_condition_Good": -8.04028752899865,
+    "Health_condition_Normal": -5.4114842968725565,
+    "Home_division_Chittagong": 0.37024869551851586,
+    "Home_division_Dhaka": 0.24295374869095318,
+    "Home_division_Khulna": 0.06923028647775976,
+    "Home_division_Mymensingh": 0.38770999796402805,
+    "Home_division_Rajshahi": 0.3906781012840155,
+    "Home_division_Rangpur": 0.27165760066677136,
+    "Home_division_Sylhet": -0.11274542273295264
+  }
+}
