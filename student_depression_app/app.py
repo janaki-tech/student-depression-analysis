@@ -1,601 +1,276 @@
+"""Student Depression Analysis — polished Streamlit application.
 
+Run with: streamlit run app.py
+
+This UI expects the existing utils.py, trained model pipeline, dataset, and
+metrics files used by the original project. It does not retrain or change the
+underlying model unless the saved pipeline is missing (same behaviour as the
+original application).
 """
-Student Depression Analysis | ML Studio
-Run: streamlit run app.py
-"""
+
+from __future__ import annotations
 
 import json
+from pathlib import Path
+from typing import Any
+
+import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
-import matplotlib.pyplot as plt
 import seaborn as sns
 import streamlit as st
+
 import utils
 
-# ============================================================
-# 1. PAGE CONFIGURATION
-# ============================================================
-
+# -----------------------------------------------------------------------------
+# Page configuration and visual system
+# -----------------------------------------------------------------------------
 st.set_page_config(
     page_title="Student Insights | ML Studio",
-    page_icon="🧠",
+    page_icon="◎",
     layout="wide",
-    initial_sidebar_state="expanded"
+    initial_sidebar_state="expanded",
 )
 
-sns.set_theme(style="whitegrid")
+sns.set_theme(style="whitegrid", context="notebook")
 
-# ============================================================
-# 2. PROFESSIONAL RESPONSIVE DESIGN
-# ============================================================
+st.markdown(
+    """
+    <style>
+    @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap');
 
-st.markdown("""
-<style>
-@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Manrope:wght@400;500;600;700;800&display=swap');
-
-:root {
-    --bg: #f4f7fc;
-    --white: #ffffff;
-    --navy: #14213d;
-    --blue: #4778ee;
-    --purple: #8065d9;
-    --teal: #16a995;
-    --muted: #718096;
-    --border: #e5eaf2;
-}
-
-html, body, [class*="css"] {
-    font-family: 'DM Sans', sans-serif;
-}
-
-.stApp {
-    background: var(--bg);
-    color: var(--navy);
-}
-
-.block-container {
-    max-width: 1500px;
-    padding: 2rem 2rem 3rem 2rem;
-}
-
-h1, h2, h3 {
-    font-family: 'Manrope', sans-serif !important;
-    color: var(--navy);
-    letter-spacing: -0.5px;
-}
-
-[data-testid="stSidebar"] {
-    background: #111e36;
-}
-
-[data-testid="stSidebar"] * {
-    color: #eaf0ff !important;
-}
-
-[data-testid="stMetric"] {
-    background: white;
-    border: 1px solid var(--border);
-    border-radius: 15px;
-    padding: 18px;
-    box-shadow: 0 4px 15px rgba(20,33,61,0.04);
-}
-
-[data-testid="stMetricLabel"] {
-    color: var(--muted) !important;
-    font-weight: 600;
-}
-
-[data-testid="stMetricValue"] {
-    color: var(--navy) !important;
-    font-family: 'Manrope', sans-serif;
-    font-weight: 800;
-}
-
-[data-testid="stVerticalBlockBorderWrapper"] {
-    border-radius: 16px;
-}
-
-.hero {
-    padding: 34px;
-    border-radius: 22px;
-    color: white;
-    background:
-        radial-gradient(circle at 85% 15%, #567bdc 0%, transparent 30%),
-        linear-gradient(120deg, #101e39, #23477f 65%, #426fe0);
-    margin-bottom: 25px;
-    box-shadow: 0 12px 35px rgba(28,55,100,.13);
-}
-
-.hero-label {
-    color: #a9c5ff;
-    font-size: 12px;
-    letter-spacing: 3px;
-    font-weight: 700;
-}
-
-.hero h1 {
-    color: white !important;
-    font-size: clamp(27px, 4vw, 43px);
-    margin: 12px 0;
-}
-
-.hero p {
-    color: #dbe6ff;
-    font-size: 15px;
-    max-width: 750px;
-}
-
-.chip {
-    display: inline-block;
-    padding: 7px 13px;
-    margin: 12px 7px 0 0;
-    border-radius: 30px;
-    border: 1px solid #ffffff50;
-    color: white;
-    font-size: 12px;
-    background: #ffffff15;
-}
-
-.eyebrow {
-    color: var(--blue);
-    font-size: 11px;
-    font-weight: 800;
-    letter-spacing: 2px;
-    margin-bottom: 5px;
-}
-
-.subtitle {
-    color: var(--muted);
-    font-size: 14px;
-    margin-top: -8px;
-    margin-bottom: 20px;
-}
-
-.notice {
-    background: #edf4ff;
-    border: 1px solid #d9e6ff;
-    color: #36527d;
-    padding: 14px;
-    border-radius: 12px;
-    font-size: 13px;
-    margin: 12px 0;
-}
-
-.disclaimer {
-    background: #fff7e7;
-    border: 1px solid #f1dfb9;
-    color: #785b26;
-    padding: 14px;
-    border-radius: 12px;
-    font-size: 12px;
-    margin-top: 20px;
-}
-
-div.stButton > button,
-div.stFormSubmitButton > button {
-    background: linear-gradient(110deg, #4778ee, #8065d9);
-    color: white;
-    border: none;
-    border-radius: 10px;
-    min-height: 45px;
-    font-weight: 700;
-}
-
-div.stButton > button:hover,
-div.stFormSubmitButton > button:hover {
-    color: white;
-    border: none;
-    background: #315fd0;
-}
-
-.stTabs [data-baseweb="tab-list"] {
-    gap: 12px;
-    border-bottom: 1px solid var(--border);
-}
-
-.stTabs [data-baseweb="tab"] {
-    padding: 12px 15px;
-    font-weight: 700;
-}
-
-.stTabs [aria-selected="true"] {
-    color: var(--blue) !important;
-    border-bottom: 3px solid var(--blue) !important;
-}
-
-.workflow-card {
-    background: white;
-    border: 1px solid #e5eaf2;
-    border-radius: 15px;
-    padding: 19px;
-    margin-bottom: 10px;
-    display: flex;
-    gap: 16px;
-    align-items: center;
-    box-shadow: 0 3px 12px rgba(20,33,61,.035);
-}
-
-.workflow-number {
-    min-width: 43px;
-    height: 43px;
-    display: flex;
-    justify-content: center;
-    align-items: center;
-    border-radius: 13px;
-    background: #edf2ff;
-    color: #4778ee;
-    font-weight: 800;
-}
-
-.workflow-title {
-    font-weight: 800;
-    color: #17243b;
-}
-
-.workflow-desc {
-    font-size: 13px;
-    color: #718096;
-    margin-top: 4px;
-}
-
-@media(max-width: 768px) {
-    .block-container {
-        padding: 1rem .8rem 2rem .8rem;
+    :root {
+      --ink: #17243b;
+      --muted: #718096;
+      --blue: #356df3;
+      --blue2: #5c8cff;
+      --teal: #16a995;
+      --line: #e7edf5;
+      --panel: #ffffff;
+      --canvas: #f5f7fb;
     }
-
+    html, body, [class*="css"] { font-family: 'DM Sans', sans-serif; }
+    .stApp { background: var(--canvas); color: var(--ink); }
+    [data-testid="stHeader"] { background: rgba(245,247,251,.88); }
+    [data-testid="stSidebar"] { background: #101d35; border-right: 1px solid #263652; }
+    [data-testid="stSidebar"] * { color: #e8eefb !important; }
+    [data-testid="stSidebar"] [data-testid="stMetricValue"] { color: white !important; }
+    [data-testid="stSidebar"] hr { border-color: #2c3d5b; }
+    .block-container { padding-top: 2rem; padding-bottom: 3rem; max-width: 1500px; }
+    h1, h2, h3 { font-family: 'Manrope', sans-serif !important; letter-spacing: -.035em; color: var(--ink); }
+    h1 { font-weight: 800 !important; }
+    h2, h3 { font-weight: 700 !important; }
+    p, label, .stMarkdown { color: var(--ink); }
+    [data-testid="stMetric"] {
+      background: #fff; border: 1px solid var(--line); border-radius: 16px;
+      padding: 16px 18px; box-shadow: 0 4px 18px rgba(23,36,59,.035);
+    }
+    [data-testid="stMetricLabel"] { color: #718096 !important; font-weight: 600; }
+    [data-testid="stMetricValue"] { color: #17243b !important; font-family: 'Manrope', sans-serif; font-weight: 800; }
+    [data-testid="stVerticalBlockBorderWrapper"] > div { border-color: var(--line) !important; border-radius: 18px !important; background: white; }
     .hero {
-        padding: 23px 18px;
+      padding: 28px 30px; border-radius: 22px; color: white;
+      background: radial-gradient(circle at 85% 15%, rgba(110,156,255,.45), transparent 28%),
+                  linear-gradient(115deg, #142747 0%, #1b3763 55%, #315fc0 100%);
+      box-shadow: 0 12px 34px rgba(24,52,99,.16); margin-bottom: 22px;
     }
-
-    .hero h1 {
-        font-size: 27px;
+    .hero-kicker { color: #a9c5ff; text-transform: uppercase; letter-spacing: .16em; font-size: .72rem; font-weight: 700; }
+    .hero h1 { color: white !important; font-size: clamp(1.8rem, 4vw, 2.8rem); margin: 8px 0 8px 0; }
+    .hero p { color: #d8e4fb; max-width: 760px; margin-bottom: 0; font-size: 1rem; }
+    .hero-chip { display: inline-block; border: 1px solid rgba(255,255,255,.24); color: #e9f0ff; background: rgba(255,255,255,.10); padding: 6px 11px; border-radius: 30px; font-size: .78rem; margin: 16px 7px 0 0; }
+    .section-eyebrow { color: var(--blue); text-transform: uppercase; letter-spacing: .13em; font-size: .72rem; font-weight: 800; margin-bottom: 4px; }
+    .section-note { color: var(--muted); font-size: .92rem; margin-top: -5px; }
+    .mini-label { color: #718096; font-size: .76rem; font-weight: 700; text-transform: uppercase; letter-spacing: .09em; }
+    .result-panel { padding: 22px; border-radius: 18px; border: 1px solid #dce7fb; background: linear-gradient(135deg,#f5f8ff,#ffffff); }
+    .result-title { color: #718096; font-size: .78rem; text-transform: uppercase; letter-spacing: .1em; font-weight: 700; }
+    .result-value { color: #1d3e79; font: 800 1.55rem 'Manrope', sans-serif; margin: 5px 0; }
+    .notice { padding: 13px 16px; border-radius: 12px; background: #eef5ff; border: 1px solid #d9e7ff; color: #36527d; font-size: .88rem; }
+    .disclaimer { padding: 14px 16px; border-radius: 12px; background: #fff8e9; border: 1px solid #f5e5bd; color: #765a22; font-size: .84rem; }
+    div.stButton > button, div.stFormSubmitButton > button {
+      border-radius: 11px; border: 0; font-weight: 700; min-height: 2.8rem;
+      background: linear-gradient(110deg,#356df3,#5b83f5); color: white;
+      box-shadow: 0 5px 13px rgba(53,109,243,.18);
     }
-
-    .stTabs [data-baseweb="tab"] {
-        padding: 9px 7px;
-        font-size: 11px;
+    div.stButton > button:hover, div.stFormSubmitButton > button:hover { color: white; border: 0; background: #285bd6; }
+    .stTabs [data-baseweb="tab-list"] { gap: 8px; border-bottom: 1px solid var(--line); }
+    .stTabs [data-baseweb="tab"] { background: transparent; border-radius: 9px 9px 0 0; padding: 12px 17px; color: #66758c; font-weight: 700; }
+    .stTabs [aria-selected="true"] { color: var(--blue) !important; border-bottom: 3px solid var(--blue) !important; }
+    [data-testid="stDataFrame"] { border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+    footer { visibility: hidden; }
+    @media (max-width: 700px) {
+      .block-container { padding: 1rem .8rem 2rem .8rem; }
+      .hero { padding: 22px 19px; border-radius: 17px; }
+      .hero h1 { font-size: 1.75rem; }
+      .stTabs [data-baseweb="tab"] { padding: 9px 10px; font-size: .82rem; }
     }
+    </style>
+    """,
+    unsafe_allow_html=True,
+)
 
-    .workflow-card {
-        padding: 13px;
-        gap: 10px;
-    }
-}
-
-footer {
-    visibility: hidden;
-}
-</style>
-""", unsafe_allow_html=True)
+HEALTH_ORDER = ["Good", "Normal", "Abnormal", "Critical"]
 
 
-# ============================================================
-# 3. LOAD DATA AND MODEL
-# ============================================================
-
+# -----------------------------------------------------------------------------
+# Cached project resources — keeps the original model and data workflow intact
+# -----------------------------------------------------------------------------
 @st.cache_data(show_spinner=False)
-def load_data():
+def get_data() -> pd.DataFrame:
     return utils.load_data()
 
 
 @st.cache_resource(show_spinner=False)
-def load_model():
+def get_pipeline():
+    """Load the saved pipeline; train it once if the project has no saved model."""
     if not utils.MODEL_PATH.exists():
-        from train_model import train
-        train()
-
+        with st.spinner("Saved model not found. Training the project pipeline…"):
+            from train_model import train
+            train()
     return utils.load_pipeline()
 
 
 @st.cache_data(show_spinner=False)
-def load_metrics():
-    load_model()
+def get_metrics() -> dict[str, Any]:
+    get_pipeline()
     return json.loads(utils.METRICS_PATH.read_text(encoding="utf-8"))
 
 
-try:
-    df = load_data()
-except Exception as e:
-    st.error("Unable to load dataset. Check utils.py and dataset path.")
-    st.exception(e)
-    st.stop()
+def explain_prediction(pipeline, row: pd.DataFrame, top_n: int = 7) -> pd.Series:
+    """Show logistic-regression coefficient contributions for this input row."""
+    preprocessor = pipeline.named_steps["preprocessor"]
+    classifier = pipeline.named_steps["classifier"]
+    transformed = preprocessor.transform(row)
+    transformed = transformed.toarray() if hasattr(transformed, "toarray") else np.asarray(transformed)
+    feature_names = [name.split("__", 1)[-1] for name in preprocessor.get_feature_names_out()]
+    coefficients = classifier.coef_[0]
+    if list(pipeline.classes_).index(utils.POSITIVE_LABEL) == 0:
+        coefficients = -coefficients
+    contributions = pd.Series(transformed[0] * coefficients, index=feature_names)
+    contributions = contributions[contributions != 0]
+    return contributions.reindex(contributions.abs().sort_values(ascending=False).index).head(top_n)
 
 
-required = utils.FEATURE_COLS + [utils.TARGET]
-
-missing = [c for c in required if c not in df.columns]
-
-if missing:
-    st.error(f"Missing dataset columns: {missing}")
-    st.stop()
+def section_heading(kicker: str, title: str, note: str | None = None) -> None:
+    st.markdown(f'<div class="section-eyebrow">{kicker}</div><h2 style="margin-top:0">{title}</h2>', unsafe_allow_html=True)
+    if note:
+        st.markdown(f'<div class="section-note">{note}</div>', unsafe_allow_html=True)
 
 
-# ============================================================
-# 4. HELPER FUNCTIONS
-# ============================================================
-
-def heading(label, title, description):
-    st.markdown(
-        f"<div class='eyebrow'>{label}</div>"
-        f"<h2>{title}</h2>"
-        f"<div class='subtitle'>{description}</div>",
-        unsafe_allow_html=True
-    )
-
-
-def chart_style(ax):
-    ax.set_facecolor("white")
-    ax.grid(axis="y", color="#edf1f7")
+def make_chart_theme(ax) -> None:
+    ax.set_facecolor("#ffffff")
+    ax.grid(axis="y", color="#edf1f7", linewidth=.8)
     ax.set_axisbelow(True)
-
     for spine in ["top", "right", "left"]:
         ax.spines[spine].set_visible(False)
-
-    ax.tick_params(colors="#64748b")
-
-
-def explain_prediction(model, row):
-    preprocessor = model.named_steps["preprocessor"]
-    classifier = model.named_steps["classifier"]
-
-    transformed = preprocessor.transform(row)
-
-    if hasattr(transformed, "toarray"):
-        transformed = transformed.toarray()
-
-    names = [
-        n.split("__", 1)[-1]
-        for n in preprocessor.get_feature_names_out()
-    ]
-
-    coefficients = classifier.coef_[0]
-
-    if list(model.classes_).index(utils.POSITIVE_LABEL) == 0:
-        coefficients = -coefficients
-
-    values = pd.Series(
-        transformed[0] * coefficients,
-        index=names
-    )
-
-    values = values[values != 0]
-
-    return values.reindex(
-        values.abs().sort_values(ascending=False).index
-    ).head(8)
+    ax.spines["bottom"].set_color("#e4eaf2")
+    ax.tick_params(colors="#64748b", labelsize=9)
+    ax.xaxis.label.set_color("#64748b")
+    ax.yaxis.label.set_color("#64748b")
 
 
-# ============================================================
-# 5. SIDEBAR
-# ============================================================
+# -----------------------------------------------------------------------------
+# Load project data
+# -----------------------------------------------------------------------------
+try:
+    df = get_data()
+except Exception as exc:
+    st.error("The dataset could not be loaded. Check the paths and settings in utils.py.")
+    st.exception(exc)
+    st.stop()
 
+required_columns = set(utils.FEATURE_COLS + [utils.TARGET])
+missing_columns = required_columns.difference(df.columns)
+if missing_columns:
+    st.error(f"Dataset is missing required columns: {', '.join(sorted(missing_columns))}")
+    st.stop()
+
+# -----------------------------------------------------------------------------
+# Sidebar
+# -----------------------------------------------------------------------------
 with st.sidebar:
-
-    st.markdown(
-        "<h2 style='color:white'>🧠 ML STUDIO</h2>",
-        unsafe_allow_html=True
-    )
-
+    st.markdown("<div style='font-size:2rem;font-weight:800;color:white'>◎ ML STUDIO</div>", unsafe_allow_html=True)
     st.caption("STUDENT INSIGHTS / MACHINE LEARNING")
+    st.markdown("---")
+    st.markdown("**PROJECT SNAPSHOT**")
+    st.metric("Dataset records", f"{len(df):,}")
+    st.metric("Input features", f"{len(utils.FEATURE_COLS)}")
+    st.markdown("---")
+    st.markdown("**MODEL CONFIGURATION**")
+    st.markdown("<div style='font-size:.9rem;line-height:1.9'>\n    <b>Algorithm</b> · Logistic Regression<br>\n    <b>Class balancing</b> · SMOTE<br>\n    <b>Interface</b> · Streamlit<br>\n    <b>Serialization</b> · Joblib</div>", unsafe_allow_html=True)
+    st.markdown("---")
+    st.markdown("<div style='font-size:.78rem;color:#a9b9d3'>ACADEMIC MACHINE LEARNING PROJECT<br>Built by Janaki Kulkarni</div>", unsafe_allow_html=True)
 
-    st.divider()
-
-    st.markdown("### PROJECT OVERVIEW")
-
-    st.metric("Dataset Records", f"{len(df):,}")
-
-    st.metric("Input Features", len(utils.FEATURE_COLS))
-
-    st.divider()
-
-    st.markdown("### MODEL CONFIGURATION")
-
-    st.markdown("""
-    **Algorithm:** Logistic Regression
-
-    **Class Balancing:** SMOTE
-
-    **Preprocessing:** Scikit-learn
-
-    **Deployment:** Streamlit
-
-    **Model Storage:** Joblib
-    """)
-
-    st.divider()
-
-    st.caption("Developed by Janaki Kulkarni")
-
-
-# ============================================================
-# 6. HERO SECTION
-# ============================================================
-
-st.markdown("""
-<div class="hero">
-
-    <div class="hero-label">
-        APPLIED MACHINE LEARNING / STUDENT INSIGHTS
+# -----------------------------------------------------------------------------
+# Hero
+# -----------------------------------------------------------------------------
+st.markdown(
+    f"""
+    <div class="hero">
+      <div class="hero-kicker">Applied machine learning · Student insights</div>
+      <h1>Student Depression Analysis</h1>
+      <p>An interactive machine-learning workspace to explore student survey data,
+      inspect model behaviour and generate predictions from a trained Logistic Regression pipeline.</p>
+      <span class="hero-chip">● Logistic Regression</span>
+      <span class="hero-chip">◈ SMOTE balancing</span>
+      <span class="hero-chip">↗ Streamlit deployment</span>
     </div>
+    """,
+    unsafe_allow_html=True,
+)
 
-    <h1>Student Depression Analysis</h1>
+# Top-level snapshot metrics
+row_count = len(df)
+feature_count = len(utils.FEATURE_COLS)
+positive_rate = float((df[utils.TARGET] == utils.POSITIVE_LABEL).mean())
+k1, k2, k3, k4 = st.columns(4)
+k1.metric("Survey records", f"{row_count:,}", help="Number of records available in the project dataset.")
+k2.metric("Model features", f"{feature_count}", help="Input features passed to the trained pipeline.")
+k3.metric("Target classes", f"{df[utils.TARGET].nunique()}")
+k4.metric("Positive class share", f"{positive_rate:.1%}", help="Share of dataset rows carrying the configured positive target label.")
 
-    <p>
-    An interactive machine learning application designed to
-    explore student survey data, understand patterns and
-    generate predictions using a trained Logistic Regression model.
-    </p>
+st.markdown("<div style='height:8px'></div>", unsafe_allow_html=True)
+tab_predict, tab_explore, tab_performance, tab_workflow = st.tabs(
+    ["◉  Prediction Studio", "▦  Data Intelligence", "⌁  Model Performance", "⇢  ML Workflow"]
+)
 
-    <span class="chip">● Logistic Regression</span>
-    <span class="chip">◈ SMOTE</span>
-    <span class="chip">↗ Streamlit Cloud</span>
-
-</div>
-""", unsafe_allow_html=True)
-
-
-# ============================================================
-# 7. PROJECT METRICS
-# ============================================================
-
-positive_rate = (
-    df[utils.TARGET] == utils.POSITIVE_LABEL
-).mean()
-
-m1, m2, m3, m4 = st.columns(4)
-
-m1.metric("Total Records", f"{len(df):,}")
-m2.metric("Input Features", len(utils.FEATURE_COLS))
-m3.metric("Target Classes", df[utils.TARGET].nunique())
-m4.metric("Positive Class Share", f"{positive_rate:.1%}")
-
-
-# ============================================================
-# 8. NAVIGATION
-# ============================================================
-
-tab_predict, tab_data, tab_model, tab_workflow = st.tabs([
-    "◉ Prediction Studio",
-    "▦ Data Intelligence",
-    "⌁ Model Performance",
-    "⇢ ML Workflow"
-])
-
-
-# ============================================================
-# 9. PREDICTION STUDIO
-# ============================================================
-
+# -----------------------------------------------------------------------------
+# Tab 1 — Prediction Studio
+# -----------------------------------------------------------------------------
 with tab_predict:
-
-    heading(
-        "01 / INFERENCE",
-        "Prediction Studio",
-        "Enter student information to generate a prediction using the trained model."
-    )
-
-    st.markdown("""
-    <div class="notice">
-    This model produces statistical predictions based on the
-    dataset. It is an academic demonstration, not a clinical tool.
-    </div>
-    """, unsafe_allow_html=True)
-
-    categories = {
-        col: sorted(df[col].dropna().unique().tolist())
-        for col in utils.CATEGORICAL_COLS
-    }
-
-    if "Health_condition" in categories:
-
-        health_order = ["Good", "Normal", "Abnormal", "Critical"]
-
-        categories["Health_condition"] = (
-            [x for x in health_order if x in categories["Health_condition"]]
-            + [
-                x for x in categories["Health_condition"]
-                if x not in health_order
-            ]
-        )
-
+    section_heading("01 / INFERENCE", "Prediction Studio", "Enter the dataset features below to run an inference with the saved model pipeline.")
+    st.markdown('<div class="notice">The model returns a dataset-based statistical prediction. It is intended for learning and demonstration, not for clinical assessment.</div>', unsafe_allow_html=True)
+    cats = {column: sorted(df[column].dropna().unique().tolist()) for column in utils.CATEGORICAL_COLS}
+    if "Health_condition" in cats:
+        ordered_health = [value for value in HEALTH_ORDER if value in cats["Health_condition"]]
+        cats["Health_condition"] = ordered_health + [value for value in cats["Health_condition"] if value not in ordered_health]
     labels = utils.LABELS
 
     with st.container(border=True):
-
-        st.markdown("### Student Information")
-
-        with st.form("prediction_form"):
-
-            c1, c2, c3 = st.columns(3)
-
-            with c1:
-
-                gender = st.selectbox(
-                    labels["Gender"],
-                    categories["Gender"]
-                )
-
-                age = st.slider(
-                    labels["Age"],
-                    int(df["Age"].min()),
-                    int(df["Age"].max()),
-                    int(df["Age"].median())
-                )
-
-                family = st.selectbox(
-                    labels["Family_background"],
-                    categories["Family_background"]
-                )
-
-                home = st.selectbox(
-                    labels["Home_division"],
-                    categories["Home_division"]
-                )
-
-            with c2:
-
-                relationship = st.selectbox(
-                    labels["Relationship_status"],
-                    categories["Relationship_status"]
-                )
-
-                marital = st.selectbox(
-                    labels["Marital_status"],
-                    categories["Marital_status"]
-                )
-
-                living = st.selectbox(
-                    labels["Living_style"],
-                    categories["Living_style"]
-                )
-
-                friends = st.selectbox(
-                    labels["friend_circle"],
-                    categories["friend_circle"]
-                )
-
-            with c3:
-
-                semester = st.slider(
-                    labels["Current_semester"],
-                    int(df["Current_semester"].min()),
-                    int(df["Current_semester"].max()),
-                    int(df["Current_semester"].median())
-                )
-
-                cgpa = st.slider(
-                    labels["CGPA"],
-                    float(df["CGPA"].min()),
-                    float(df["CGPA"].max()),
-                    float(round(df["CGPA"].median(), 2)),
-                    step=0.01
-                )
-
-                health = st.selectbox(
-                    labels["Health_condition"],
-                    categories["Health_condition"]
-                )
-
-                cost = st.number_input(
-                    labels["Cost_without_study"],
-                    min_value=0,
-                    max_value=max(1, int(df["Cost_without_study"].max() * 2)),
-                    value=int(df["Cost_without_study"].median()),
-                    step=500
-                )
-
-            submitted = st.form_submit_button(
-                "Generate Prediction →",
-                use_container_width=True
-            )
+        st.markdown("#### Student profile")
+        st.caption("Complete the fields using values represented in the training dataset.")
+        with st.form("student_prediction_form", clear_on_submit=False):
+            col_a, col_b, col_c = st.columns(3, gap="large")
+            with col_a:
+                gender = st.selectbox(labels["Gender"], cats["Gender"])
+                age = st.slider(labels["Age"], int(df["Age"].min()), int(df["Age"].max()), int(df["Age"].median()))
+                family = st.selectbox(labels["Family_background"], cats["Family_background"])
+                home = st.selectbox(labels["Home_division"], cats["Home_division"])
+            with col_b:
+                relationship = st.selectbox(labels["Relationship_status"], cats["Relationship_status"])
+                marital = st.selectbox(labels["Marital_status"], cats["Marital_status"])
+                living = st.selectbox(labels["Living_style"], cats["Living_style"])
+                friends = st.selectbox(labels["friend_circle"], cats["friend_circle"])
+            with col_c:
+                semester = st.slider(labels["Current_semester"], int(df["Current_semester"].min()), int(df["Current_semester"].max()), int(df["Current_semester"].median()))
+                cgpa = st.slider(labels["CGPA"], float(df["CGPA"].min()), float(df["CGPA"].max()), float(round(df["CGPA"].median(), 2)), step=0.01)
+                health = st.selectbox(labels["Health_condition"], cats["Health_condition"])
+                cost = st.number_input(labels["Cost_without_study"], min_value=0, max_value=max(1, int(df["Cost_without_study"].max() * 2)), value=int(df["Cost_without_study"].median()), step=500)
+            submitted = st.form_submit_button("Run model prediction  →", type="primary", use_container_width=True)
 
     if submitted:
-
         try:
-
-            model = load_model()
-
-            input_data = pd.DataFrame([{
+            pipeline = get_pipeline()
+            input_row = pd.DataFrame([{
                 "Gender": gender,
                 "Age": age,
                 "Family_background": family,
@@ -607,494 +282,198 @@ with tab_predict:
                 "friend_circle": friends,
                 "Health_condition": health,
                 "Cost_without_study": cost,
-                "Home_division": home
+                "Home_division": home,
             }])[utils.FEATURE_COLS]
+            positive_index = list(pipeline.classes_).index(utils.POSITIVE_LABEL)
+            probability = float(pipeline.predict_proba(input_row)[0, positive_index])
+            prediction = pipeline.predict(input_row)[0]
+            is_positive = prediction == utils.POSITIVE_LABEL
+            prediction_text = "Positive class predicted" if is_positive else "Negative class predicted"
+            probability_text = f"{probability:.1%} model probability"
 
-            positive_index = list(model.classes_).index(
-                utils.POSITIVE_LABEL
-            )
-
-            probability = float(
-                model.predict_proba(input_data)[0, positive_index]
-            )
-
-            prediction = model.predict(input_data)[0]
-
-            st.markdown("### Model Output")
-
+            st.markdown("### Inference result")
             with st.container(border=True):
+                left, right = st.columns([1.2, 1], gap="large")
+                with left:
+                    st.markdown('<div class="mini-label">Predicted dataset class</div>', unsafe_allow_html=True)
+                    st.markdown(f'<div class="result-value">{prediction_text}</div>', unsafe_allow_html=True)
+                    st.write(f"Model output: **{prediction}**")
+                    st.progress(min(max(probability, 0.0), 1.0), text=probability_text)
+                    st.caption("Probability is the model's estimated probability for the configured positive target class; it is not an individual clinical risk score.")
+                with right:
+                    st.metric("Positive-class probability", f"{probability:.1%}")
+                    st.metric("Predicted label", str(prediction))
 
-                a, b = st.columns(2)
-
-                with a:
-
-                    st.markdown("#### Predicted Class")
-
-                    st.markdown(
-                        f"## {prediction}"
-                    )
-
-                    st.caption(
-                        "Predicted dataset class"
-                    )
-
-                with b:
-
-                    st.metric(
-                        "Positive Class Probability",
-                        f"{probability:.1%}"
-                    )
-
-            st.progress(
-                min(max(probability, 0), 1),
-                text="Estimated model probability for the positive class"
-            )
-
-            st.markdown("### Feature Contribution Analysis")
-
-            contributions = explain_prediction(
-                model,
-                input_data
-            )
-
+            st.markdown("#### Input factors contributing to this model output")
+            contributions = explain_prediction(pipeline, input_row)
             if not contributions.empty:
-
-                fig, ax = plt.subplots(
-                    figsize=(9, 4)
-                )
-
+                fig, ax = plt.subplots(figsize=(9, max(3.2, len(contributions) * .43)))
                 values = contributions.values[::-1]
                 names = contributions.index[::-1]
-
-                colors = [
-                    "#e16a76" if v > 0 else "#4778ee"
-                    for v in values
-                ]
-
-                ax.barh(
-                    names,
-                    values,
-                    color=colors
-                )
-
-                ax.axvline(0, color="gray")
-
-                ax.set_xlabel(
-                    "Contribution to model log-odds"
-                )
-
-                chart_style(ax)
-
+                colors = ["#e16a76" if value > 0 else "#4b83dc" for value in values]
+                ax.barh(names, values, color=colors, height=.62)
+                ax.axvline(0, color="#8290a5", linewidth=1)
+                ax.set_xlabel("Contribution to model log-odds (direction depends on target class)")
+                make_chart_theme(ax)
                 fig.tight_layout()
-
                 st.pyplot(fig, use_container_width=True)
-
                 plt.close(fig)
-
-        except Exception as e:
-
-            st.error("Prediction failed. Check your model and feature configuration.")
-
-            st.exception(e)
-
-
-# ============================================================
-# 10. DATA INTELLIGENCE
-# ============================================================
-
-with tab_data:
-
-    heading(
-        "02 / EXPLORATION",
-        "Data Intelligence",
-        "Explore dataset structure, feature distributions and relationships."
-    )
-
-    a, b, c = st.columns(3)
-
-    a.metric("Records", f"{len(df):,}")
-
-    b.metric("Features", len(utils.FEATURE_COLS))
-
-    c.metric(
-        "Missing Values",
-        int(df[required].isna().sum().sum())
-    )
-
-    with st.expander("Explore Dataset Preview"):
-
-        st.dataframe(
-            df.head(50),
-            use_container_width=True
-        )
-
-    with st.expander("Statistical Summary"):
-
-        st.dataframe(
-            df[utils.FEATURE_COLS].describe(include="all").T,
-            use_container_width=True
-        )
-
-    st.markdown("### Feature Analysis")
-
-    feature = st.selectbox(
-        "Choose a feature",
-        utils.FEATURE_COLS
-    )
-
-    fig, ax = plt.subplots(figsize=(10, 4))
-
-    if feature in utils.CATEGORICAL_COLS:
-
-        sns.countplot(
-            data=df,
-            x=feature,
-            hue=utils.TARGET,
-            ax=ax
-        )
-
-        plt.xticks(rotation=30, ha="right")
-
-    else:
-
-        sns.histplot(
-            data=df,
-            x=feature,
-            hue=utils.TARGET,
-            kde=True,
-            ax=ax
-        )
-
-    ax.set_title(
-        f"{utils.LABELS[feature]} vs Target",
-        loc="left"
-    )
-
-    chart_style(ax)
-
-    fig.tight_layout()
-
-    st.pyplot(fig, use_container_width=True)
-
-    plt.close(fig)
-
-    if feature in utils.CATEGORICAL_COLS:
-
-        st.markdown("### Target Share by Category")
-
-        rate = (
-            df.groupby(feature, dropna=False)[utils.TARGET]
-            .apply(
-                lambda x: (x == utils.POSITIVE_LABEL).mean()
-            )
-            .sort_values(ascending=False)
-            .map("{:.1%}".format)
-        )
-
-        st.dataframe(
-            rate.rename("Positive Class Share"),
-            use_container_width=True
-        )
-
-
-# ============================================================
-# 11. MODEL PERFORMANCE
-# ============================================================
-
-with tab_model:
-
-    heading(
-        "03 / VALIDATION",
-        "Model Performance",
-        "Evaluation results from the saved model training metrics."
-    )
-
-    try:
-
-        metrics = load_metrics()
-
-        report = metrics["report"]
-
-        positive = utils.POSITIVE_LABEL
-
-        st.caption(
-            f"Training samples: {metrics['n_train']:,} | "
-            f"Testing samples: {metrics['n_test']:,}"
-        )
-
-        a, b, c, d = st.columns(4)
-
-        a.metric(
-            "Accuracy",
-            f"{report['accuracy']:.1%}"
-        )
-
-        b.metric(
-            "Precision",
-            f"{report[positive]['precision']:.1%}"
-        )
-
-        c.metric(
-            "Recall",
-            f"{report[positive]['recall']:.1%}"
-        )
-
-        d.metric(
-            "ROC AUC",
-            f"{metrics['roc_auc']:.3f}"
-        )
-
-        left, right = st.columns(2)
-
-        with left:
-
-            st.markdown("### Confusion Matrix")
-
-            cm = np.array(
-                metrics["confusion_matrix"]
-            )
-
-            fig, ax = plt.subplots(figsize=(5, 4))
-
-            sns.heatmap(
-                cm,
-                annot=True,
-                fmt="d",
-                cmap="Blues",
-                cbar=False,
-                xticklabels=metrics["classes"],
-                yticklabels=metrics["classes"],
-                ax=ax
-            )
-
-            ax.set_xlabel("Predicted")
-            ax.set_ylabel("Actual")
-
-            fig.tight_layout()
-
-            st.pyplot(fig, use_container_width=True)
-
-            plt.close(fig)
-
-        with right:
-
-            st.markdown("### Classification Report")
-
-            classification = pd.DataFrame(report).T
-
-            classification = classification.drop(
-                index="accuracy",
-                errors="ignore"
-            )
-
-            st.dataframe(
-                classification.round(3),
-                use_container_width=True
-            )
-
-        st.markdown("### Model Feature Importance")
-
-        coefficients = pd.Series(
-            metrics["coefficients"],
-            dtype=float
-        )
-
-        top = coefficients.reindex(
-            coefficients.abs().sort_values(
-                ascending=False
-            ).index
-        ).head(12)
-
-        fig, ax = plt.subplots(figsize=(10, 5))
-
-        vals = top.values[::-1]
-
-        ax.barh(
-            top.index[::-1],
-            vals,
-            color=[
-                "#e16a76" if x > 0 else "#4778ee"
-                for x in vals
-            ]
-        )
-
-        ax.axvline(0, color="gray")
-
-        ax.set_xlabel("Logistic Regression Coefficient")
-
-        chart_style(ax)
-
+            else:
+                st.info("No non-zero feature contributions were available for this input.")
+        except Exception as exc:
+            st.error("Prediction could not be completed. Check that the saved pipeline matches the feature columns in utils.py.")
+            st.exception(exc)
+
+    st.markdown('<div class="disclaimer">Educational project only. This model is not a medical or mental-health diagnostic tool. A prediction must not be used to label, assess or make decisions about an individual student.</div>', unsafe_allow_html=True)
+
+# -----------------------------------------------------------------------------
+# Tab 2 — Data Intelligence
+# -----------------------------------------------------------------------------
+with tab_explore:
+    section_heading("02 / EXPLORATION", "Data Intelligence", "Explore the dataset structure and inspect how individual features are distributed across target classes.")
+    with st.container(border=True):
+        st.markdown("#### Dataset preview")
+        preview_a, preview_b, preview_c = st.columns(3)
+        preview_a.metric("Rows", f"{len(df):,}")
+        preview_b.metric("Input columns", str(len(utils.FEATURE_COLS)))
+        preview_c.metric("Missing cells", f"{int(df[utils.FEATURE_COLS + [utils.TARGET]].isna().sum().sum()):,}")
+        st.dataframe(df.head(12), use_container_width=True, hide_index=True)
+        with st.expander("View dataset summary"):
+            st.dataframe(df[utils.FEATURE_COLS].describe(include="all").T, use_container_width=True)
+
+    st.markdown("#### Feature analysis")
+    chart_left, chart_right = st.columns([1, 2], gap="large")
+    with chart_left:
+        feature = st.selectbox("Select a feature", utils.FEATURE_COLS, key="analysis_feature")
+        st.markdown("<div class='notice'>Choose a feature to compare its distribution across the target classes.</div>", unsafe_allow_html=True)
+    with chart_right:
+        fig, ax = plt.subplots(figsize=(9, 4.2))
+        if feature in utils.CATEGORICAL_COLS:
+            order = HEALTH_ORDER if feature == "Health_condition" else None
+            sns.countplot(data=df, x=feature, hue=utils.TARGET, order=order, ax=ax, palette=["#4c83dc", "#16a995"])
+        else:
+            sns.histplot(data=df, x=feature, hue=utils.TARGET, kde=True, ax=ax, element="step", palette=["#4c83dc", "#16a995"])
+        ax.set_title(f"{labels[feature] if 'labels' in locals() else utils.LABELS[feature]} by target class", loc="left", fontsize=12, weight="bold", color="#17243b")
+        ax.set_xlabel(utils.LABELS[feature])
+        ax.set_ylabel("Student records")
+        if feature in utils.CATEGORICAL_COLS:
+            plt.xticks(rotation=25, ha="right")
+        make_chart_theme(ax)
         fig.tight_layout()
-
         st.pyplot(fig, use_container_width=True)
-
         plt.close(fig)
 
-        st.caption(
-            "Coefficient values describe the fitted model's associations "
-            "with its output; they do not establish causation."
-        )
+    if feature in utils.CATEGORICAL_COLS:
+        st.markdown("#### Positive target share by category")
+        rate = (df.groupby(feature, dropna=False)[utils.TARGET]
+                  .apply(lambda values: (values == utils.POSITIVE_LABEL).mean())
+                  .sort_values(ascending=False).rename("Positive target share"))
+        rate_frame = rate.map(lambda value: f"{value:.1%}").rename_axis(feature).reset_index()
+        st.dataframe(rate_frame, use_container_width=True, hide_index=True)
 
-    except Exception as e:
+# -----------------------------------------------------------------------------
+# Tab 3 — Model Performance
+# -----------------------------------------------------------------------------
+with tab_performance:
+    section_heading("03 / VALIDATION", "Model Performance", "Evaluation results loaded from the project's saved metrics file.")
+    try:
+        metrics = get_metrics()
+        report = metrics["report"]
+        positive_label = utils.POSITIVE_LABEL
+        st.markdown('<div class="notice">Metrics below describe the held-out test set recorded during model training. They are not a guarantee of performance on new populations.</div>', unsafe_allow_html=True)
+        st.caption(f"Training records: {metrics['n_train']:,}  ·  Test records: {metrics['n_test']:,}")
 
-        st.error(
-            "Unable to load model metrics. Check your metrics JSON file."
-        )
+        m1, m2, m3, m4 = st.columns(4)
+        m1.metric("Accuracy", f"{report['accuracy']:.1%}")
+        m2.metric("Precision", f"{report[positive_label]['precision']:.1%}")
+        m3.metric("Recall", f"{report[positive_label]['recall']:.1%}")
+        m4.metric("ROC AUC", f"{metrics['roc_auc']:.3f}")
 
-        st.exception(e)
+        left, right = st.columns(2, gap="large")
+        with left:
+            with st.container(border=True):
+                st.markdown("#### Confusion matrix")
+                confusion = np.asarray(metrics["confusion_matrix"])
+                fig, ax = plt.subplots(figsize=(5.5, 4.1))
+                sns.heatmap(confusion, annot=True, fmt="d", cmap="Blues", cbar=False,
+                            xticklabels=metrics["classes"], yticklabels=metrics["classes"],
+                            linewidths=1, linecolor="white", annot_kws={"size": 12, "weight": "bold"}, ax=ax)
+                ax.set_xlabel("Predicted label")
+                ax.set_ylabel("Actual label")
+                make_chart_theme(ax)
+                fig.tight_layout()
+                st.pyplot(fig, use_container_width=True)
+                plt.close(fig)
+        with right:
+            with st.container(border=True):
+                st.markdown("#### Classification report")
+                classification = pd.DataFrame(report).T.drop(index="accuracy", errors="ignore")
+                if "support" in classification.columns:
+                    classification["support"] = classification["support"].astype(int)
+                st.dataframe(classification.round(3), use_container_width=True)
+                st.caption("Precision, recall and F1-score are class-specific. Support is the number of true samples in each class.")
 
+        with st.container(border=True):
+            st.markdown("#### Most influential model coefficients")
+            st.caption("Coefficient magnitude indicates model influence on the fitted log-odds; it does not establish causation.")
+            coefficients = pd.Series(metrics["coefficients"], dtype=float)
+            top = coefficients.reindex(coefficients.abs().sort_values(ascending=False).index).head(12)
+            fig, ax = plt.subplots(figsize=(10, 4.8))
+            vals = top.values[::-1]
+            ax.barh(top.index[::-1], vals, color=["#e16a76" if value > 0 else "#4b83dc" for value in vals], height=.65)
+            ax.axvline(0, color="#8290a5", linewidth=1)
+            ax.set_xlabel("Logistic regression coefficient")
+            make_chart_theme(ax)
+            fig.tight_layout()
+            st.pyplot(fig, use_container_width=True)
+            plt.close(fig)
+    except Exception as exc:
+        st.error("Model metrics could not be loaded. Confirm that training has generated the metrics JSON file.")
+        st.exception(exc)
 
-# ============================================================
-# 12. MACHINE LEARNING WORKFLOW
-# ============================================================
-
+# -----------------------------------------------------------------------------
+# Tab 4 — ML Workflow
+# -----------------------------------------------------------------------------
 with tab_workflow:
-
-    heading(
-        "04 / MODEL LIFECYCLE",
-        "Machine Learning Workflow",
-        "The complete journey from raw student data to an interactive application."
-    )
-
+    section_heading("04 / MODEL LIFECYCLE", "Machine Learning Workflow", "A transparent view of the steps used to prepare, train, evaluate and deploy the model.")
     workflow = [
-
-        (
-            "01",
-            "Data Collection & Exploration",
-            "Load 4,464 records and inspect data types, dimensions, statistics and distributions.",
-            "#4778ee"
-        ),
-
-        (
-            "02",
-            "Data Preprocessing",
-            "Identify numerical and categorical features and prepare the dataset.",
-            "#328ed0"
-        ),
-
-        (
-            "03",
-            "Missing Value Handling",
-            "Median imputation for numerical features and most-frequent imputation for categorical features.",
-            "#16a995"
-        ),
-
-        (
-            "04",
-            "Encoding & Scaling",
-            "Apply One-Hot Encoding and StandardScaler to prepare model inputs.",
-            "#e69a37"
-        ),
-
-        (
-            "05",
-            "Class Balancing",
-            "Use SMOTE on training data to address class imbalance.",
-            "#8065d9"
-        ),
-
-        (
-            "06",
-            "Model Development",
-            "Train a Logistic Regression classifier using the machine learning pipeline.",
-            "#d65b82"
-        ),
-
-        (
-            "07",
-            "Model Evaluation",
-            "Evaluate using accuracy, precision, recall, F1-score and confusion matrix.",
-            "#4778ee"
-        ),
-
-        (
-            "08",
-            "Model Deployment",
-            "Save the trained pipeline using Joblib and deploy the interface using Streamlit.",
-            "#16a995"
-        )
-
+        ("01", "Data loading & exploration", "Load 4,464 student records and inspect dimensions, data types, summary statistics and feature distributions.", "#4778e8"),
+        ("02", "Missing-value treatment", "Use median imputation for numerical columns and most-frequent imputation for categorical columns.", "#328ed0"),
+        ("03", "Encoding & scaling", "Apply One-Hot Encoding to categorical features and StandardScaler to numerical features.", "#16a995"),
+        ("04", "Class-imbalance handling", "Apply SMOTE to the training data to address class imbalance during model development.", "#e69a37"),
+        ("05", "Model training", "Fit a Logistic Regression classifier within the preprocessing and modelling pipeline.", "#7864d8"),
+        ("06", "Model evaluation", "Evaluate held-out performance using confusion matrix, accuracy, precision, recall, F1-score and ROC AUC.", "#d65b82"),
+        ("07", "Deployment", "Serialize the trained pipeline with Joblib and load it in the Streamlit prediction application.", "#4778e8"),
     ]
-
-    for number, title, description, color in workflow:
-
+    for number, title, description, accent in workflow:
         st.markdown(
             f"""
-            <div class="workflow-card">
-
-                <div class="workflow-number"
-                     style="background:{color}18;color:{color}">
-                    {number}
-                </div>
-
-                <div>
-                    <div class="workflow-title">
-                        {title}
-                    </div>
-
-                    <div class="workflow-desc">
-                        {description}
-                    </div>
-                </div>
-
+            <div style="display:flex;gap:16px;align-items:flex-start;background:#fff;border:1px solid #e7edf5;
+                 border-radius:15px;padding:17px 19px;margin:0 0 9px 0;box-shadow:0 3px 12px rgba(23,36,59,.025)">
+              <div style="min-width:43px;height:43px;border-radius:13px;background:{accent}18;color:{accent};
+                          display:flex;align-items:center;justify-content:center;font-weight:800;font-family:Manrope,sans-serif">{number}</div>
+              <div><div style="font-weight:800;color:#17243b;font-size:1rem;margin:1px 0 4px 0">{title}</div>
+                   <div style="color:#718096;font-size:.9rem;line-height:1.55">{description}</div></div>
             </div>
             """,
-            unsafe_allow_html=True
+            unsafe_allow_html=True,
         )
 
-        if number != "08":
+    st.markdown("#### Deployment details")
+    d1, d2, d3 = st.columns(3)
+    d1.metric("Web framework", "Streamlit")
+    d2.metric("Model persistence", "Joblib")
+    d3.metric("Hosting", "Community Cloud")
+    st.markdown('<div class="notice">The application uses the existing saved training pipeline. The workflow shown here reflects the project description; verify each step against your training notebook before presenting it as a final technical record.</div>', unsafe_allow_html=True)
 
-            st.markdown(
-                "<div style='text-align:center;color:#9aabc3;"
-                "font-size:20px;margin:-5px 0 5px 0'>↓</div>",
-                unsafe_allow_html=True
-            )
+# -----------------------------------------------------------------------------
+# Footer
+# -----------------------------------------------------------------------------
+st.markdown("---")
+footer_left, footer_right = st.columns([3, 1])
+with footer_left:
+    st.caption("STUDENT DEPRESSION ANALYSIS  ·  MACHINE LEARNING PROJECT  ·  PYTHON / SCIKIT-LEARN / STREAMLIT")
+with footer_right:
+    st.markdown("<div style='text-align:right;color:#718096;font-size:.8rem'>Janaki Kulkarni</div>", unsafe_allow_html=True)
 
-    st.markdown("### Deployment Architecture")
-
-    x, y, z = st.columns(3)
-
-    x.metric("Framework", "Streamlit")
-
-    y.metric("Model Storage", "Joblib")
-
-    z.metric("Hosting", "Community Cloud")
-
-    st.markdown(
-        '<div class="notice">The workflow describes the project methodology. '
-        'Confirm each step against your training notebook before presenting it '
-        'as an implementation detail.</div>',
-        unsafe_allow_html=True
-    )
-
-
-# ============================================================
-# 13. FOOTER
-# ============================================================
-
-st.divider()
-
-st.markdown("""
-<div style="text-align:center;padding:15px;color:#718096">
-
-    <b>STUDENT DEPRESSION ANALYSIS</b>
-
-    <br><br>
-
-    Machine Learning · Predictive Analytics · Python · Streamlit
-
-    <br><br>
-
-    Developed by Janaki Kulkarni
-
-</div>
-""", unsafe_allow_html=True)
-
-st.markdown("""
-<div class="disclaimer">
-Disclaimer: This project is developed for academic and educational purposes.
-The model output is a statistical prediction based on the dataset and is not
-a clinical assessment or mental-health diagnosis. It should not be used to
-label or make decisions about individual students.
-</div>
-""", unsafe_allow_html=True)
+st.markdown('<div class="disclaimer">Disclaimer: This application is an academic demonstration of machine-learning methods. It is not a clinical assessment, diagnosis or substitute for professional mental-health support.</div>', unsafe_allow_html=True)
