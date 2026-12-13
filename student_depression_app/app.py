@@ -1,8 +1,18 @@
-"""Student Depression Detection - Streamlit app.
+"""Student Depression Analysis — polished Streamlit application.
 
-Run:  streamlit run app.py
+Run with: streamlit run app.py
+
+This UI expects the existing utils.py, trained model pipeline, dataset, and
+metrics files used by the original project. It does not retrain or change the
+underlying model unless the saved pipeline is missing (same behaviour as the
+original application).
 """
+
+from __future__ import annotations
+
 import json
+from pathlib import Path
+from typing import Any
 
 import matplotlib.pyplot as plt
 import numpy as np
@@ -12,227 +22,75 @@ import streamlit as st
 
 import utils
 
-st.set_page_config(page_title="Student Depression Detector", page_icon="🧠", layout="wide")
-
-HEALTH_ORDER = ["Good", "Normal", "Abnormal", "Critical"]
-
-
-# ----------------------------------------------------------------------------
-# Cached loaders
-# ----------------------------------------------------------------------------
-@st.cache_data
-def get_data() -> pd.DataFrame:
-    return utils.load_data()
-
-
-@st.cache_resource(show_spinner=False)
-def get_pipeline():
-    """Load the saved pipeline; train it once if the .pkl isn't there yet."""
-    if not utils.MODEL_PATH.exists():
-        with st.spinner("No saved model found - training one now (about a minute)..."):
-            from train_model import train
-            train()
-    return utils.load_pipeline()
-
-
-@st.cache_data
-def get_metrics():
-    get_pipeline()  # makes sure metrics.json exists
-    return json.loads(utils.METRICS_PATH.read_text())
-
-
-# ----------------------------------------------------------------------------
-# Helpers
-# ----------------------------------------------------------------------------
-def explain_prediction(pipeline, row: pd.DataFrame, top_n: int = 6) -> pd.Series:
-    """Per-feature contribution (coefficient x scaled value) to the log-odds."""
-    pre = pipeline.named_steps["preprocessor"]
-    clf = pipeline.named_steps["classifier"]
-    X = pre.transform(row)
-    X = X.toarray() if hasattr(X, "toarray") else np.asarray(X)
-    names = [n.split("__", 1)[-1] for n in pre.get_feature_names_out()]
-    coefs = clf.coef_[0]
-    if list(pipeline.classes_).index(utils.POSITIVE_LABEL) == 0:
-        coefs = -coefs
-    contrib = pd.Series(X[0] * coefs, index=names)
-    contrib = contrib[contrib != 0]
-    return contrib.reindex(contrib.abs().sort_values(ascending=False).index).head(top_n)
-
-
-def risk_band(p: float):
-    if p < 0.33:
-        return "Low", "green"
-    if p < 0.66:
-        return "Moderate", "orange"
-    return "High", "red"
-
-
-# ----------------------------------------------------------------------------
-# Sidebar
-# ----------------------------------------------------------------------------
-df = get_data()
-
-with st.sidebar:
-    st.title("🧠 Student Depression Detector")
-    st.write(
-        "A logistic-regression model (with SMOTE to balance classes) trained on "
-        f"**{len(df):,}** student survey responses."
-    )
-    st.warning(
-        "This is a student ML project, **not a medical or diagnostic tool**. "
-        "If you or someone you know is struggling, please talk to a doctor, "
-        "counsellor or someone you trust."
-    )
-
-st.title("Student Depression Detection")
-tab_predict, tab_explore, tab_perf = st.tabs(
-    ["🔮 Predict", "📊 Data Explorer", "📈 Model Performance"]
+# -----------------------------------------------------------------------------
+# Page configuration and visual system
+# -----------------------------------------------------------------------------
+st.set_page_config(
+    page_title="Student Insights | ML Studio",
+    page_icon="◎",
+    layout="wide",
+    initial_sidebar_state="expanded",
 )
 
-# ----------------------------------------------------------------------------
-# Tab 1 - Predict
-# ----------------------------------------------------------------------------
-with tab_predict:
-    st.subheader("Enter student details")
+sns.set_theme(style="whitegrid", context="notebook")
 
-    cats = {c: sorted(df[c].unique().tolist()) for c in utils.CATEGORICAL_COLS}
-    cats["Health_condition"] = [h for h in HEALTH_ORDER if h in cats["Health_condition"]]
-    L = utils.LABELS
+st.markdown(
+    """
+    <style>
+    @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap');
 
-    with st.form("predict_form"):
-        c1, c2, c3 = st.columns(3)
-        with c1:
-            gender = st.selectbox(L["Gender"], cats["Gender"])
-            age = st.slider(L["Age"], int(df["Age"].min()), int(df["Age"].max()), int(df["Age"].median()))
-            family = st.selectbox(L["Family_background"], cats["Family_background"])
-            home = st.selectbox(L["Home_division"], cats["Home_division"])
-        with c2:
-            relationship = st.selectbox(L["Relationship_status"], cats["Relationship_status"])
-            marital = st.selectbox(L["Marital_status"], cats["Marital_status"])
-            living = st.selectbox(L["Living_style"], cats["Living_style"])
-            friends = st.selectbox(L["friend_circle"], cats["friend_circle"])
-        with c3:
-            semester = st.slider(
-                L["Current_semester"], int(df["Current_semester"].min()),
-                int(df["Current_semester"].max()), int(df["Current_semester"].median()),
-            )
-            cgpa = st.slider(L["CGPA"], float(df["CGPA"].min()), float(df["CGPA"].max()),
-                             float(round(df["CGPA"].median(), 2)), step=0.01)
-            health = st.selectbox(L["Health_condition"], cats["Health_condition"])
-            cost = st.number_input(
-                L["Cost_without_study"], min_value=0, max_value=int(df["Cost_without_study"].max() * 2),
-                value=int(df["Cost_without_study"].median()), step=500,
-            )
-        submitted = st.form_submit_button("Predict", type="primary", use_container_width=True)
-
-    if submitted:
-        pipeline = get_pipeline()
-        row = pd.DataFrame([{
-            "Gender": gender, "Age": age, "Family_background": family,
-            "Relationship_status": relationship, "Marital_status": marital,
-            "Living_style": living, "Current_semester": semester, "CGPA": cgpa,
-            "friend_circle": friends, "Health_condition": health,
-            "Cost_without_study": cost, "Home_division": home,
-        }])[utils.FEATURE_COLS]
-
-        pos_idx = list(pipeline.classes_).index(utils.POSITIVE_LABEL)
-        prob = float(pipeline.predict_proba(row)[0, pos_idx])
-        pred = pipeline.predict(row)[0]
-        band, color = risk_band(prob)
-
-        st.divider()
-        m1, m2, m3 = st.columns(3)
-        m1.metric("Prediction", "Depression likely" if pred == utils.POSITIVE_LABEL else "Depression unlikely")
-        m2.metric("Probability of depression", f"{prob:.1%}")
-        m3.markdown(f"**Risk level**<br><span style='font-size:1.8rem;color:{color}'>{band}</span>",
-                    unsafe_allow_html=True)
-        st.progress(min(max(prob, 0.0), 1.0))
-
-        st.markdown("**What pushed this prediction?**")
-        contrib = explain_prediction(pipeline, row)
-        fig, ax = plt.subplots(figsize=(7, 3))
-        colors = ["#e45756" if v > 0 else "#4c78a8" for v in contrib.values[::-1]]
-        ax.barh(contrib.index[::-1], contrib.values[::-1], color=colors)
-        ax.axvline(0, color="grey", lw=0.8)
-        ax.set_xlabel("Effect on depression risk  (← lowers   |   raises →)")
-        st.pyplot(fig)
-        plt.close(fig)
-
-# ----------------------------------------------------------------------------
-# Tab 2 - Data explorer
-# ----------------------------------------------------------------------------
-with tab_explore:
-    st.subheader("Dataset overview")
-    k1, k2, k3 = st.columns(3)
-    k1.metric("Rows", f"{len(df):,}")
-    k2.metric("Features", len(utils.FEATURE_COLS))
-    k3.metric("Depression rate", f"{(df[utils.TARGET] == utils.POSITIVE_LABEL).mean():.1%}")
-
-    with st.expander("Preview data", expanded=False):
-        st.dataframe(df.head(50), use_container_width=True)
-
-    st.subheader("Feature vs. depression")
-    feature = st.selectbox("Choose a feature", utils.FEATURE_COLS, key="explore_feature")
-
-    fig, ax = plt.subplots(figsize=(9, 4))
-    if feature in utils.CATEGORICAL_COLS:
-        order = HEALTH_ORDER if feature == "Health_condition" else None
-        sns.countplot(data=df, x=feature, hue=utils.TARGET, order=order, ax=ax)
-    else:
-        sns.histplot(data=df, x=feature, hue=utils.TARGET, kde=True, ax=ax)
-    ax.set_title(f"{utils.LABELS[feature]} vs Depression")
-    plt.xticks(rotation=30)
-    st.pyplot(fig)
-    plt.close(fig)
-
-    if feature in utils.CATEGORICAL_COLS:
-        rate = (df.groupby(feature)[utils.TARGET]
-                  .apply(lambda s: (s == utils.POSITIVE_LABEL).mean())
-                  .sort_values(ascending=False).rename("Depression rate"))
-        st.caption("Share of students with depression in each group")
-        st.dataframe(rate.map("{:.1%}".format), use_container_width=True)
-
-# ----------------------------------------------------------------------------
-# Tab 3 - Model performance
-# ----------------------------------------------------------------------------
-with tab_perf:
-    metrics = get_metrics()
-    report = metrics["report"]
-    pos = utils.POSITIVE_LABEL
-
-    st.subheader("Held-out test set performance")
-    st.caption(f"Trained on {metrics['n_train']:,} rows, tested on {metrics['n_test']:,} rows.")
-
-    a, b, c, d = st.columns(4)
-    a.metric("Accuracy", f"{report['accuracy']:.1%}")
-    b.metric(f"Precision ({pos})", f"{report[pos]['precision']:.1%}")
-    c.metric(f"Recall ({pos})", f"{report[pos]['recall']:.1%}")
-    d.metric("ROC AUC", f"{metrics['roc_auc']:.3f}")
-
-    left, right = st.columns(2)
-    with left:
-        st.markdown("**Confusion matrix**")
-        cm = np.array(metrics["confusion_matrix"])
-        fig, ax = plt.subplots(figsize=(4.5, 3.5))
-        sns.heatmap(cm, annot=True, fmt="d", cmap="Blues", cbar=False,
-                    xticklabels=metrics["classes"], yticklabels=metrics["classes"], ax=ax)
-        ax.set_xlabel("Predicted")
-        ax.set_ylabel("Actual")
-        st.pyplot(fig)
-        plt.close(fig)
-    with right:
-        st.markdown("**Classification report**")
-        rep = pd.DataFrame(report).T.drop(index="accuracy", errors="ignore")
-        rep["support"] = rep["support"].astype(int)
-        st.dataframe(rep.round(3), use_container_width=True)
-
-    st.markdown("**Most influential features** (logistic-regression coefficients)")
-    coefs = pd.Series(metrics["coefficients"])
-    top = coefs.reindex(coefs.abs().sort_values(ascending=False).index).head(12)
-    fig, ax = plt.subplots(figsize=(8, 4))
-    ax.barh(top.index[::-1], top.values[::-1],
-            color=["#e45756" if v > 0 else "#4c78a8" for v in top.values[::-1]])
-    ax.axvline(0, color="grey", lw=0.8)
-    ax.set_xlabel("Coefficient  (positive = raises depression risk)")
-    st.pyplot(fig)
-    plt.close(fig)
+    :root {
+      --ink: #17243b;
+      --muted: #718096;
+      --blue: #356df3;
+      --blue2: #5c8cff;
+      --teal: #16a995;
+      --line: #e7edf5;
+      --panel: #ffffff;
+      --canvas: #f5f7fb;
+    }
+    html, body, [class*="css"] { font-family: 'DM Sans', sans-serif; }
+    .stApp { background: var(--canvas); color: var(--ink); }
+    [data-testid="stHeader"] { background: rgba(245,247,251,.88); }
+    [data-testid="stSidebar"] { background: #101d35; border-right: 1px solid #263652; }
+    [data-testid="stSidebar"] * { color: #e8eefb !important; }
+    [data-testid="stSidebar"] [data-testid="stMetricValue"] { color: white !important; }
+    [data-testid="stSidebar"] hr { border-color: #2c3d5b; }
+    .block-container { padding-top: 2rem; padding-bottom: 3rem; max-width: 1500px; }
+    h1, h2, h3 { font-family: 'Manrope', sans-serif !important; letter-spacing: -.035em; color: var(--ink); }
+    h1 { font-weight: 800 !important; }
+    h2, h3 { font-weight: 700 !important; }
+    p, label, .stMarkdown { color: var(--ink); }
+    [data-testid="stMetric"] {
+      background: #fff; border: 1px solid var(--line); border-radius: 16px;
+      padding: 16px 18px; box-shadow: 0 4px 18px rgba(23,36,59,.035);
+    }
+    [data-testid="stMetricLabel"] { color: #718096 !important; font-weight: 600; }
+    [data-testid="stMetricValue"] { color: #17243b !important; font-family: 'Manrope', sans-serif; font-weight: 800; }
+    [data-testid="stVerticalBlockBorderWrapper"] > div { border-color: var(--line) !important; border-radius: 18px !important; background: white; }
+    .hero {
+      padding: 28px 30px; border-radius: 22px; color: white;
+      background: radial-gradient(circle at 85% 15%, rgba(110,156,255,.45), transparent 28%),
+                  linear-gradient(115deg, #142747 0%, #1b3763 55%, #315fc0 100%);
+      box-shadow: 0 12px 34px rgba(24,52,99,.16); margin-bottom: 22px;
+    }
+    .hero-kicker { color: #a9c5ff; text-transform: uppercase; letter-spacing: .16em; font-size: .72rem; font-weight: 700; }
+    .hero h1 { color: white !important; font-size: clamp(1.8rem, 4vw, 2.8rem); margin: 8px 0 8px 0; }
+    .hero p { color: #d8e4fb; max-width: 760px; margin-bottom: 0; font-size: 1rem; }
+    .hero-chip { display: inline-block; border: 1px solid rgba(255,255,255,.24); color: #e9f0ff; background: rgba(255,255,255,.10); padding: 6px 11px; border-radius: 30px; font-size: .78rem; margin: 16px 7px 0 0; }
+    .section-eyebrow { color: var(--blue); text-transform: uppercase; letter-spacing: .13em; font-size: .72rem; font-weight: 800; margin-bottom: 4px; }
+    .section-note { color: var(--muted); font-size: .92rem; margin-top: -5px; }
+    .mini-label { color: #718096; font-size: .76rem; font-weight: 700; text-transform: uppercase; letter-spacing: .09em; }
+    .result-panel { padding: 22px; border-radius: 18px; border: 1px solid #dce7fb; background: linear-gradient(135deg,#f5f8ff,#ffffff); }
+    .result-title { color: #718096; font-size: .78rem; text-transform: uppercase; letter-spacing: .1em; font-weight: 700; }
+    .result-value { color: #1d3e79; font: 800 1.55rem 'Manrope', sans-serif; margin: 5px 0; }
+    .notice { padding: 13px 16px; border-radius: 12px; background: #eef5ff; border: 1px solid #d9e7ff; color: #36527d; font-size: .88rem; }
+    .disclaimer { padding: 14px 16px; border-radius: 12px; background: #fff8e9; border: 1px solid #f5e5bd; color: #765a22; font-size: .84rem; }
+    div.stButton > button, div.stFormSubmitButton > button {
+      border-radius: 11px; border: 0; font-weight: 700; min-height: 2.8rem;
+      background: linear-gradient(110deg,#356df3,#5b83f5); color: white;
+      box-shadow: 0 5px 13px rgba(53,109,243,.18);
+    }
+    div.stButton > button:hover, div.stFormSubmitButton > button:hover { color: white; border: 0; background: #285bd6; }
+    .stTabs [data-baseweb="tab-list"] { gap: 8px; border-bottom: 1px solid var(--line); }
+    .stTabs [data-baseweb="tab"] { background: transparent; border-radius: 9px 9px 0 0; padding: 12px 17px; color: #66758c; font-weight: 700; }
