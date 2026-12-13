@@ -191,6 +191,6 @@ This project is developed for academic and educational purposes. The model's out
 
 **Janaki Kulkarni**
 
-GitHub: [Add your GitHub profile URL](https://github.com/)
+GitHub: [https://github.com/janaki-tech](https://github.com/)
 
 **Project Domain:** Machine Learning | Data Science | Predictive Analytics | Streamlit
