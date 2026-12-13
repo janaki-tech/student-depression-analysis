@@ -1,3 +1,9 @@
+"""Student Depression Risk - card-grid analytics dashboard (Streamlit + Plotly).
+
+Run:  streamlit run app.py
+Needs: streamlit>=1.29 pandas numpy plotly scikit-learn imbalanced-learn joblib
+"""
+import json
 
 import numpy as np
 import pandas as pd
